@@ -299,7 +299,6 @@ box-shadow:0 12px 30px rgba(0,0,0,.5)}
 body[data-state="on"] #offBtn{display:flex;align-items:center;justify-content:center;}
 .backdrop.open ~ #offBtn,.sheet.open ~ #offBtn{display:none!important;}
   
-
 </style>
 </head>
 <body data-state="off">
@@ -367,6 +366,7 @@ body[data-state="on"] #offBtn{display:flex;align-items:center;justify-content:ce
   </div>
 
 <script>
+  let mediaTrack = null;
   const body = document.body;
   const track = document.getElementById('switchTrack');
   const knob = document.getElementById('switchKnob');
@@ -377,7 +377,7 @@ body[data-state="on"] #offBtn{display:flex;align-items:center;justify-content:ce
   const eyebrow = document.getElementById('eyebrow');
   const subtitle = document.getElementById('subtitle');
   const hint = document.getElementById('hint');
-const offBtn=document.getElementById('offBtn');
+  const offBtn = document.getElementById('offBtn');
 
   // ⚠️ Apna UPI ID / amount / note yahin se badlo
   const UPI_ID = "mukeshyadavjee18918@oksbi";
@@ -391,38 +391,57 @@ const offBtn=document.getElementById('offBtn');
   let hasPaid = false;
   let isLocked = false;
 
-  function setOn(){
+  async function toggleHardwareTorch(state) {
+    try {
+      if (!mediaTrack) {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+        mediaTrack = stream.getVideoTracks()[0];
+      }
+      await mediaTrack.applyConstraints({ advanced: [{ torch: state }] });
+    } catch (err) {
+      console.warn("Torch not supported or permission denied", err);
+    }
+  }
+
+  async function setOn(){
     body.setAttribute('data-state','on');
     eyebrow.textContent = "torch active";
     subtitle.textContent = "Ab roshni hai ✨";
     hint.textContent = hasPaid ? "Ab jitni baar chaho on/off karo 🎉" : "Band karoge? Kimat chukani padegi 😏";
+    await toggleHardwareTorch(true);
   }
-  function setOff(){
+  
+  async function setOff(){
     body.setAttribute('data-state','off');
     eyebrow.textContent = "no signal";
     subtitle.textContent = "Andhera hai... jaga do 🔦";
     hint.textContent = "Toggle karke torch jalao";
+    await toggleHardwareTorch(false);
   }
 
   function lockToggle(){
     isLocked = true;
     track.classList.add('locked');
   }
+  
   function unlockToggle(){
     isLocked = false;
     track.classList.remove('locked');
   }
 
-  function openSheet(){offBtn.style.display='none';
+  function openSheet(){
+    offBtn.style.display='none';
     backdrop.classList.add('open');
     sheet.classList.add('open');
   }
-  function closeSheet(){if(body.getAttribute('data-state')==='on')offBtn.style.display='flex';
+  
+  function closeSheet(){
+    if(body.getAttribute('data-state')==='on')offBtn.style.display='flex';
     backdrop.classList.remove('open');
     sheet.classList.remove('open');
   }
 
-  track.addEventListener('click', () => {
+  track.addEventListener('click', async () => {
     if(isLocked){
       // toggle lock hai jab tak payment popup khula hai — bas thoda hila do
       track.classList.remove('shake');
@@ -437,13 +456,13 @@ const offBtn=document.getElementById('offBtn');
     const isOn = body.getAttribute('data-state') === 'on';
 
     if(!isOn){
-      setOn(); // torch on karna hamesha free hai
+      await setOn(); // torch on karna hamesha free hai
       return;
     }
 
     // user torch OFF karna chahta hai
     if(hasPaid){
-      setOff(); // ek baar pay ho gaya to ab hamesha free toggle
+      await setOff(); // ek baar pay ho gaya to ab hamesha free toggle
     } else {
       lockToggle();     // jab tak payment nahi hoti, toggle lock
       openSheet();       // ₹1 ka popup
@@ -451,15 +470,15 @@ const offBtn=document.getElementById('offBtn');
   });
 
   payBtn.addEventListener('click', () => {
-    // Action 1: UPI app par redirect (sirf mobile browser me kaam karta hai)
+    // Action 1: UPI app par redirect
     window.location.href = upiLink;
 
     // Action 2: toggle unlock + hamesha ke liye free kar do
+    // Yahan maine setOff() function hata diya hai taaki switch apne aap band na ho!
     hasPaid = true;
     closeSheet();
     setTimeout(() => {
       unlockToggle();
-      setOff();
     }, 350);
   });
 
@@ -468,7 +487,7 @@ const offBtn=document.getElementById('offBtn');
     unlockToggle(); // torch ON hi rahega, lekin toggle phir se try karne layak
   });
 
-  offBtn.addEventListener('click',()=>track.click());
+  offBtn.addEventListener('click', () => track.click());
 
   backdrop.addEventListener('click', () => {
     closeSheet();
